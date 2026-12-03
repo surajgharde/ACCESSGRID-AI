@@ -33,7 +33,8 @@ budget using user-provided costs.
 Frontend: React 19, TypeScript, Vite, Tailwind CSS, shadcn-style components, TanStack Query, React Router, MapLibre GL.
 Backend: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.1 async, Alembic, PostgreSQL 16 + PostGIS + pgvector, Redis,
 Celery, MinIO (S3), Google Gen AI SDK, NetworkX, Shapely, ReportLab. Testing: Pytest, Vitest, Playwright. Deployment:
-Docker Compose + Nginx locally; Docker Compose + Caddy on any Docker host; Terraform + Cloud Build + Caddy on GCP.
+Docker Compose + Nginx locally; Docker Compose + Caddy on any Docker host; GitHub-connected Cloud Build +
+Cloud Run + Cloud SQL on GCP, or Terraform + Cloud Build + Caddy on a GCP VM.
 
 Locked versions are in `backend/requirements.txt`, `client/package.json`, `client/expo/package.json` and `TECHNICAL_REQUIREMENTS.md`.
 
@@ -95,7 +96,40 @@ See [deploy/docker/README.md](deploy/docker/README.md) for the HTTPS and
 plain-HTTP configurations, media URL requirements, upgrades, backups and
 day-to-day operation.
 
-## Deploy to GCP (repo-connected Cloud Build)
+## Deploy to GCP Cloud Run (GitHub-connected Dockerfile build)
+
+The shortest path to a public URL: connect this GitHub repository to Cloud Run
+and let it build the root [`Dockerfile`](Dockerfile). That image bundles the
+canonical client and the API in one container — nginx listens on `$PORT`,
+serves the built SPA and proxies `/api/*` to uvicorn on loopback — so one
+service needs no CORS, no second URL and no reverse proxy of its own. Cloud
+SQL for PostgreSQL provides PostGIS, pgvector and pg_trgm; migrations run at
+container start.
+
+```
+git push origin main  ->  Cloud Build (/Dockerfile)  ->  Cloud Run revision
+```
+
+In the console: **Cloud Run → Deploy container → Service → Continuously deploy
+from a repository**, authorise the Cloud Build GitHub App, pick branch `^main$`,
+**Build type: Dockerfile**, source location `/Dockerfile`. Database, secrets,
+environment variables, the Cloud SQL connection and the service settings are
+listed step by step in
+[deploy/cloudrun/README.md](deploy/cloudrun/README.md), with
+[deploy/cloudrun/env.yaml.example](deploy/cloudrun/env.yaml.example) as the
+variable checklist.
+
+This topology runs without Celery, beat or Redis (`TASK_DISPATCH=inline`), and
+with in-instance media storage until you point `STORAGE_BACKEND=minio` at a GCS
+bucket over the S3-compatible XML API. Both limits, and the production
+switches, are spelled out in that guide. Validate the assets without GCP
+credentials:
+
+```bash
+./deploy/cloudrun/validate.sh
+```
+
+## Deploy to GCP on a VM (Terraform + repo-connected Cloud Build)
 
 The repository includes a Terraform + Cloud Build path for a single Compute
 Engine VM running the same Docker Compose stack. Cloud Build builds the
@@ -260,6 +294,8 @@ client/src/      canonical web client (React/Vite/MapLibre)
 client/expo/     Expo Go native WebView shell
 frontend/        earlier alternate frontend (not built by Compose)
 infrastructure/  database Dockerfile, Nginx configuration, GCP Terraform
+Dockerfile       single-container image (SPA + API) built by Cloud Run from GitHub
+deploy/cloudrun/ Cloud Run nginx front, entrypoint, variable checklist and guide
 deploy/docker/   portable production Compose stack built from this repo's Dockerfiles
 deploy/gcp/      production-style Compose, Caddy, Cloud Build and VM scripts
 scripts/         dev/seed/test helpers, OSM import, demo graph, benchmark
@@ -282,6 +318,7 @@ emulator/simulator/physical-device URLs and limitations.
 - [SECURITY.md](SECURITY.md) — auth/CSRF/RBAC/media/AI/deployment security
 - [BUILD_PROGRESS.md](BUILD_PROGRESS.md) — stages, actual commands, actual test results, blockers
 - [client/README.md](client/README.md), [client/expo/README.md](client/expo/README.md)
+- [deploy/cloudrun/README.md](deploy/cloudrun/README.md) — Cloud Run deployment from GitHub with a Dockerfile build
 - [deploy/docker/README.md](deploy/docker/README.md) — portable Docker deployment on any host
 - [infrastructure/gcp/README.md](infrastructure/gcp/README.md) — GCP repo-connected deployment
 - [docs/TESTING.md](docs/TESTING.md), [docs/GEOSPATIAL.md](docs/GEOSPATIAL.md), [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)

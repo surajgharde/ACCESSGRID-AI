@@ -1,4 +1,4 @@
-.PHONY: dev down seed backend-tests frontend-tests frontend-build client-build expo-check migrate demo-graph benchmark gcp-validate gcp-plan docker-deploy docker-validate docker-down
+.PHONY: dev down seed backend-tests frontend-tests frontend-build client-build expo-check migrate demo-graph benchmark gcp-validate gcp-plan docker-deploy docker-validate docker-down cloudrun-validate cloudrun-build
 
 dev:
 	./scripts/dev.sh
@@ -47,3 +47,9 @@ docker-validate:
 
 docker-down:
 	cd deploy/docker && docker compose down
+
+cloudrun-validate:
+	./deploy/cloudrun/validate.sh
+
+cloudrun-build:
+	docker build -f Dockerfile . -t accessgrid-cloudrun:local

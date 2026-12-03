@@ -77,6 +77,10 @@ jobs:
       - name: Docker image build check
         run: |
           docker build -f backend/Dockerfile backend -t accessgrid-backend:ci
+      - name: Cloud Run single-container image build check
+        run: docker build -f Dockerfile . -t accessgrid-cloudrun:ci
+      - name: Validate Cloud Run deployment assets
+        run: ./deploy/cloudrun/validate.sh
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.7.0"

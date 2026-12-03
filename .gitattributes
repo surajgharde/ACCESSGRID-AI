@@ -1,0 +1,7 @@
+# Files consumed by Linux containers and VMs must keep LF endings, whatever
+# the developer checkout does (core.autocrlf on Windows).
+*.sh text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+*.template text eol=lf
+Caddyfile* text eol=lf
