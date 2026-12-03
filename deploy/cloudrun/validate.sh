@@ -77,11 +77,16 @@ echo "ok"
 
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   echo "== nginx -t =="
-  mkdir -p "$WORK/tmp-nginx"
-  docker run --rm \
-    -v "$WORK/nginx.conf:/tmp/nginx.conf:ro" \
+  # Git Bash rewrites container-side absolute paths, so disable that for this
+  # call and hand Docker a native source path.
+  SRC="$WORK/nginx.conf"
+  if command -v cygpath >/dev/null 2>&1; then
+    SRC="$(cygpath -w "$SRC")"
+  fi
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' docker run --rm \
+    -v "$SRC:/etc/accessgrid-nginx.conf:ro" \
     nginx:1.27-alpine \
-    sh -c 'mkdir -p /tmp/nginx /srv/www && nginx -t -c /tmp/nginx.conf' >/dev/null
+    sh -c 'mkdir -p /tmp/nginx /srv/www && nginx -t -c /etc/accessgrid-nginx.conf' >/dev/null
   echo "ok"
 else
   echo "docker not available; skipped nginx -t"

@@ -22,9 +22,12 @@ Cloud Run service "accessgrid"
         Cloud SQL for PostgreSQL 16 (PostGIS + pgvector + pg_trgm)
 ```
 
-**Status:** the assets here are checked locally and in CI — CI builds the root
-`Dockerfile` and runs `deploy/cloudrun/validate.sh` — but they have not been
-applied to a live GCP project from this working copy. Replace this line with
+**Status:** the image builds and pushes on Cloud Build, and has been run
+locally from the published build to confirm it opens `$PORT`, serves the SPA
+and its deep links, proxies `/docs` and `/openapi.json`, answers `/health` 200
+and reports `/ready` 503 when no database is attached. The service
+configuration in steps 1-5 (Cloud SQL, secrets, variables, the Cloud SQL
+connection) is what makes a revision fully functional. Replace this line with
 the service URL and the date once your first revision is serving.
 
 Everything is one container, so there is no CORS to configure, no second URL
@@ -249,10 +252,18 @@ hidden:
 - **SSE lasts as long as the request timeout.** `/api/v1/map/events` is
   proxied unbuffered, but Cloud Run cuts the request at the service timeout
   (300s here) and the client reconnects.
-- **Migrations run at container start.** Fine with one instance. Before
-  raising max-instances, set `RUN_MIGRATIONS=false` and run
-  `alembic upgrade head` as a Cloud Run job per release, so two instances
-  cannot migrate at once.
+- **Migrations run at container start**, bounded by `MIGRATION_TIMEOUT`
+  (120s) and **non-fatal**: if the database is unreachable the entrypoint logs
+  the failure, still opens `$PORT`, and `/ready` returns 503 with
+  `"database": {"ok": false}`. That is deliberate — a revision that never
+  listens gives you only Cloud Run's generic "failed to start and listen on
+  PORT" message, with the real cause buried. Set `MIGRATIONS_STRICT=true` to
+  fail the revision instead. With one instance this is fine; before raising
+  max-instances, set `RUN_MIGRATIONS=false` and run `alembic upgrade head` as
+  a Cloud Run job per release so two instances cannot migrate at once.
+- **`STORAGE_BACKEND` must be set.** Its default (`minio` at
+  `localhost:9000`) is not reachable on Cloud Run and costs ~20s of startup
+  time in connection retries before the bucket check gives up.
 
 ---
 
@@ -278,7 +289,8 @@ Local checks before pushing, no GCP credentials needed:
 | Symptom | Cause |
 | --- | --- |
 | Build fails with `permission denied` on `run.services.update` | the Cloud Build service account lacks **Cloud Run Admin** + **Service Account User**; grant both under **IAM** |
-| Revision fails: *container failed to start and listen on PORT* | the API never came up; read the log lines above the failure — usually `DATABASE_URL`, a missing Cloud SQL connection, or an unencoded `@` in the password |
+| Revision fails: *container failed to start and listen on PORT* | the API itself never came up. The entrypoint logs `accessgrid: environment=… database=…` and any warning about an unset `DATABASE_URL` or a missing `/cloudsql/…` socket before it touches the database, so read from the top of the revision's logs. A database problem alone no longer causes this — the revision starts and `/ready` reports it |
+| Revision serves the SPA but `/ready` is 503 and every API call 500s | the service has no working database: `DATABASE_URL` unset or wrong, or the Cloud SQL connection from step 5 missing. The entrypoint's first log lines name which |
 | `connection refused` or `No such file or directory` on `/cloudsql/...` | the Cloud SQL connection from step 5 is missing, or the connection name in `DATABASE_URL` is wrong |
 | `CREATE EXTENSION ... permission denied` | run the three statements from `backend/migrations/versions/0001_extensions.py` once as `postgres` in Cloud SQL Studio |
 | 502 from `/api/...` some time after a healthy deploy | uvicorn exited behind nginx; add the liveness probe from step 6 and check logs for a config `ValidationError` |
