@@ -1,0 +1,242 @@
+# Portable production Compose stack.
+#
+# Unlike deploy/gcp/compose.yaml, this file builds every image from the
+# Dockerfiles in this repository, so it runs on any host with Docker and the
+# Compose plugin: a VPS, an on-prem server, or a laptop.  No cloud registry,
+# Cloud Build or Terraform is involved.
+#
+# Only Caddy publishes host ports.  PostgreSQL, Redis and MinIO stay on the
+# internal network and are never reachable from outside the host.
+#
+# Usage (from this directory):
+#   cp .env.example .env && edit .env
+#   ./deploy.sh
+
+name: accessgrid
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-app: &app
+  restart: unless-stopped
+  logging: *default-logging
+  security_opt:
+    - no-new-privileges:true
+
+# Backend, worker and beat run the same image and share these settings.  The
+# service URLs are fixed to the Compose network names so .env only has to carry
+# credentials and application settings, never internal topology.
+x-backend-env: &backend-env
+  ENVIRONMENT: ${ENVIRONMENT:-production}
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-accessgrid}
+  REDIS_URL: redis://redis:6379/0
+  REDIS_ENABLED: "true"
+  CELERY_BROKER_URL: redis://redis:6379/1
+  CELERY_RESULT_BACKEND: redis://redis:6379/2
+  TASK_DISPATCH: celery
+  STORAGE_BACKEND: minio
+  S3_ENDPOINT_URL: http://minio:9000
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+  TRUST_PROXY_HEADERS: "true"
+
+# backend/Dockerfile copies requirements.txt, app/ and migrations/ by paths
+# relative to the backend directory, so that directory is the build context.
+x-backend-build: &backend-build
+  context: ../../backend
+  dockerfile: Dockerfile
+
+services:
+  db:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.db
+    image: accessgrid/db:${IMAGE_TAG:-local}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-accessgrid}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    shm_size: 256mb
+    stop_grace_period: 60s
+    restart: unless-stopped
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging: *default-logging
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}
+      # The console is not proxied by Caddy; administer MinIO over an SSH tunnel.
+      MINIO_BROWSER: ${MINIO_BROWSER:-off}
+    volumes:
+      - miniodata:/data
+    restart: unless-stopped
+    logging: *default-logging
+
+  # The backend owns schema migrations and bucket creation on startup, so
+  # worker and beat wait for it to report healthy before they start.
+  backend:
+    <<: *app
+    build: *backend-build
+    image: accessgrid/backend:${IMAGE_TAG:-local}
+    env_file:
+      # deploy.sh refuses to run without .env; marking it optional here keeps
+      # `docker compose config` usable for offline validation.
+      - path: .env
+        required: false
+    environment: *backend-env
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000
+             --proxy-headers --forwarded-allow-ips='*'"
+    tmpfs:
+      - /tmp
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 45s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: ${BACKEND_MEMORY_LIMIT:-1500m}
+
+  worker:
+    <<: *app
+    build: *backend-build
+    image: accessgrid/backend:${IMAGE_TAG:-local}
+    env_file:
+      # deploy.sh refuses to run without .env; marking it optional here keeps
+      # `docker compose config` usable for offline validation.
+      - path: .env
+        required: false
+    environment: *backend-env
+    command:
+      [
+        "celery",
+        "-A",
+        "app.workers.celery_app.celery_app",
+        "worker",
+        "--loglevel=INFO",
+        "--concurrency=${WORKER_CONCURRENCY:-2}",
+      ]
+    tmpfs:
+      - /tmp
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: ${WORKER_MEMORY_LIMIT:-1500m}
+
+  beat:
+    <<: *app
+    build: *backend-build
+    image: accessgrid/backend:${IMAGE_TAG:-local}
+    env_file:
+      # deploy.sh refuses to run without .env; marking it optional here keeps
+      # `docker compose config` usable for offline validation.
+      - path: .env
+        required: false
+    environment: *backend-env
+    command: ["celery", "-A", "app.workers.celery_app.celery_app", "beat", "--loglevel=INFO"]
+    # Beat writes its schedule to CELERY_BEAT_SCHEDULE_FILENAME (/tmp by default).
+    tmpfs:
+      - /tmp
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Nginx serves the built client and proxies /api to the backend.
+  frontend:
+    build:
+      context: ../..
+      dockerfile: client/Dockerfile
+    image: accessgrid/frontend:${IMAGE_TAG:-local}
+    depends_on:
+      backend:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  # SITE_ADDRESS decides the scheme: a bare hostname gets automatic HTTPS from
+  # Let's Encrypt, ":80" serves plain HTTP for a LAN or demo host.
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:80:80"
+      - "${HTTPS_BIND:-0.0.0.0}:443:443"
+      - "${MEDIA_BIND:-0.0.0.0}:9000:9000"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env (a hostname for HTTPS, or :80 for plain HTTP)}
+      MEDIA_SITE_ADDRESS: ${MEDIA_SITE_ADDRESS:-:9000}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    restart: unless-stopped
+    logging: *default-logging
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  caddy_data:
+  caddy_config:

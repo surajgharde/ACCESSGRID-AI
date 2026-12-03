@@ -33,7 +33,7 @@ budget using user-provided costs.
 Frontend: React 19, TypeScript, Vite, Tailwind CSS, shadcn-style components, TanStack Query, React Router, MapLibre GL.
 Backend: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.1 async, Alembic, PostgreSQL 16 + PostGIS + pgvector, Redis,
 Celery, MinIO (S3), Google Gen AI SDK, NetworkX, Shapely, ReportLab. Testing: Pytest, Vitest, Playwright. Deployment:
-Docker Compose + Nginx locally; Terraform + Cloud Build + Caddy on GCP.
+Docker Compose + Nginx locally; Docker Compose + Caddy on any Docker host; Terraform + Cloud Build + Caddy on GCP.
 
 Locked versions are in `backend/requirements.txt`, `client/package.json`, `client/expo/package.json` and `TECHNICAL_REQUIREMENTS.md`.
 
@@ -62,6 +62,38 @@ docker compose exec backend python -m app.seed
 
 The Compose backend uses MinIO, Redis, Celery worker and Celery beat. `AI_MODE=test` is a deterministic fixture mode
 clearly labelled in analysis runs; production rejects it.
+
+## Deploy with Docker on any host
+
+`deploy/docker/` is a production stack that builds every image from this
+repository's Dockerfiles and runs anywhere Docker and the Compose plugin are
+installed — a VPS, an on-prem server or a workstation. No cloud registry,
+Cloud Build or Terraform is required.
+
+```bash
+cd deploy/docker
+cp .env.example .env
+# Fill in every "replace-me" value; openssl rand -hex 32 generates the secrets.
+./deploy.sh
+```
+
+`deploy.sh` validates the Compose file, builds the images, starts the stack,
+waits for each service to report healthy and then checks the backend's `/ready`
+endpoint. Caddy is the only container with published ports: it terminates TLS
+and proxies to Nginx and MinIO, while PostgreSQL, Redis and MinIO stay on the
+private Compose network. Setting `SITE_ADDRESS` to a hostname provisions a
+Let's Encrypt certificate automatically; `:80` serves plain HTTP for a LAN or
+demo host.
+
+Check the assets without deploying — this also runs in CI:
+
+```bash
+./deploy/docker/validate.sh
+```
+
+See [deploy/docker/README.md](deploy/docker/README.md) for the HTTPS and
+plain-HTTP configurations, media URL requirements, upgrades, backups and
+day-to-day operation.
 
 ## Deploy to GCP (repo-connected Cloud Build)
 
@@ -228,6 +260,7 @@ client/src/      canonical web client (React/Vite/MapLibre)
 client/expo/     Expo Go native WebView shell
 frontend/        earlier alternate frontend (not built by Compose)
 infrastructure/  database Dockerfile, Nginx configuration, GCP Terraform
+deploy/docker/   portable production Compose stack built from this repo's Dockerfiles
 deploy/gcp/      production-style Compose, Caddy, Cloud Build and VM scripts
 scripts/         dev/seed/test helpers, OSM import, demo graph, benchmark
 datasets/        labelled AI cases + deterministic demo graph + benchmark notes
@@ -249,6 +282,7 @@ emulator/simulator/physical-device URLs and limitations.
 - [SECURITY.md](SECURITY.md) — auth/CSRF/RBAC/media/AI/deployment security
 - [BUILD_PROGRESS.md](BUILD_PROGRESS.md) — stages, actual commands, actual test results, blockers
 - [client/README.md](client/README.md), [client/expo/README.md](client/expo/README.md)
+- [deploy/docker/README.md](deploy/docker/README.md) — portable Docker deployment on any host
 - [infrastructure/gcp/README.md](infrastructure/gcp/README.md) — GCP repo-connected deployment
 - [docs/TESTING.md](docs/TESTING.md), [docs/GEOSPATIAL.md](docs/GEOSPATIAL.md), [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
 - [AGENTS.md](AGENTS.md) — permanent engineering rules

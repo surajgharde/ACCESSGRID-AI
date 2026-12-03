@@ -1,0 +1,58 @@
+# Edge proxy for the portable Docker deployment.
+#
+# Both site addresses come from the environment so one file covers HTTPS and
+# plain HTTP:
+#
+#   HTTPS   SITE_ADDRESS=accessgrid.example.com
+#           MEDIA_SITE_ADDRESS=media.accessgrid.example.com
+#   HTTP    SITE_ADDRESS=:80
+#           MEDIA_SITE_ADDRESS=:9000
+#
+# A bare hostname makes Caddy provision and renew a Let's Encrypt certificate
+# automatically; ports 80 and 443 must be reachable from the internet for the
+# ACME challenge.  Browsers ignore Strict-Transport-Security over plain HTTP,
+# so the header below is safe in both modes.
+
+{
+	admin off
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	request_body {
+		max_size 30MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(self), camera=(self), microphone=(self)"
+		-Server
+	}
+
+	# The public map stream is server-sent events: keep it unbuffered through
+	# both this proxy and the Nginx layer inside the frontend image.
+	handle /api/v1/map/events* {
+		reverse_proxy frontend:80 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}
+
+# Media endpoint for presigned MinIO URLs.  It must match
+# S3_PUBLIC_ENDPOINT_URL in .env, because that is the origin the browser is
+# handed when it fetches report photos, video and audio.
+{$MEDIA_SITE_ADDRESS} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+	reverse_proxy minio:9000
+}

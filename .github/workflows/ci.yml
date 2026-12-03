@@ -82,6 +82,8 @@ jobs:
           terraform_version: "1.7.0"
       - name: Validate GCP deployment assets
         run: ./deploy/gcp/validate.sh
+      - name: Validate portable Docker deployment assets
+        run: bash deploy/docker/validate.sh
       - name: Stop database
         if: always()
         run: docker rm -f accessgrid-ci-db || true

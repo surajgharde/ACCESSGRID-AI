@@ -1,4 +1,4 @@
-.PHONY: dev down seed backend-tests frontend-tests frontend-build client-build expo-check migrate demo-graph benchmark gcp-validate gcp-plan
+.PHONY: dev down seed backend-tests frontend-tests frontend-build client-build expo-check migrate demo-graph benchmark gcp-validate gcp-plan docker-deploy docker-validate docker-down
 
 dev:
 	./scripts/dev.sh
@@ -38,3 +38,12 @@ gcp-validate:
 
 gcp-plan:
 	cd infrastructure/gcp && terraform init -input=false && terraform plan
+
+docker-deploy:
+	./deploy/docker/deploy.sh
+
+docker-validate:
+	./deploy/docker/validate.sh
+
+docker-down:
+	cd deploy/docker && docker compose down
