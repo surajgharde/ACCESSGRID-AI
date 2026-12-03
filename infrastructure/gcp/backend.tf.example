@@ -1,0 +1,9 @@
+# Optional remote state. Copy this file to backend.tf after creating an
+# encrypted, access-controlled GCS bucket. State contains generated secrets.
+#
+# terraform {
+#   backend "gcs" {
+#     bucket = "my-terraform-state-bucket"
+#     prefix = "accessgrid/gcp"
+#   }
+# }

@@ -1,0 +1,95 @@
+# Cloud Build: build database/backend/client images, push to Artifact Registry,
+# then roll the VM forward over IAP.  Connected to GitHub through a Cloud Build
+# trigger (see infrastructure/gcp/README.md).
+
+substitutions:
+  _REGION: us-central1
+  _ZONE: us-central1-a
+  _INSTANCE: accessgrid
+  _AR_REPO: accessgrid
+  _DEPLOY: "true"
+
+steps:
+  - id: build-db
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    timeout: 1200s
+    waitFor: ["-"]
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        docker build \
+          -f infrastructure/docker/Dockerfile.db \
+          -t "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/db:${BUILD_ID}" .
+        docker push "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/db:${BUILD_ID}"
+
+  - id: build-backend
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    timeout: 1200s
+    waitFor: ["-"]
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        docker build \
+          -f backend/Dockerfile \
+          -t "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/backend:${BUILD_ID}" \
+          backend
+        docker push "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/backend:${BUILD_ID}"
+
+  - id: build-client
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    timeout: 1200s
+    waitFor: ["-"]
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        docker build \
+          -f client/Dockerfile \
+          -t "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/frontend:${BUILD_ID}" .
+        docker push "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/frontend:${BUILD_ID}"
+
+  - id: deploy
+    name: gcr.io/cloud-builders/gcloud
+    entrypoint: bash
+    timeout: 1800s
+    waitFor: ["build-db", "build-backend", "build-client"]
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        if [ "${_DEPLOY}" != "true" ]; then
+          echo "Deployment disabled (_DEPLOY=${_DEPLOY}); images were built only."
+          exit 0
+        fi
+        # Terraform returns before the GCE startup script finishes installing Docker.
+        for _ in $(seq 1 60); do
+          if gcloud compute ssh "${_INSTANCE}" \
+            --project="${PROJECT_ID}" \
+            --zone="${_ZONE}" \
+            --tunnel-through-iap \
+            --quiet \
+            --command="test -f /opt/accessgrid/bootstrap-ready"; then
+            break
+          fi
+          echo "Waiting for VM startup to complete"
+          sleep 15
+        done
+
+        gcloud compute ssh "${_INSTANCE}" \
+          --project="${PROJECT_ID}" \
+          --zone="${_ZONE}" \
+          --tunnel-through-iap \
+          --quiet \
+          --command="test -f /opt/accessgrid/bootstrap-ready && sudo /opt/accessgrid/deploy.sh '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}' '${BUILD_ID}'"
+
+timeout: 3600s
+
+options:
+  machineType: E2_HIGHCPU_8
+  diskSizeGb: 100
+  logging: CLOUD_LOGGING_ONLY

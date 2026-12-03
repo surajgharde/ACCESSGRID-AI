@@ -1,0 +1,29 @@
+{
+  "name": "dependency-aware repair optimisation vs severity-first (synthetic)",
+  "disclaimer": "Synthetic deterministic benchmark. No real repair costs, populations or government data.",
+  "budget": 150,
+  "candidates": [
+    {"id": "repair-crossing-a", "severity_rank": 3, "cost": 60, "repairs": ["barrier-a"]},
+    {"id": "repair-crossing-b", "severity_rank": 3, "cost": 50, "repairs": ["barrier-b"]},
+    {"id": "expensive-road-rebuild", "severity_rank": 4, "cost": 150, "repairs": ["unrelated"]}
+  ],
+  "model": "Both dependent barriers must be repaired to restore the modelled hospital connection.",
+  "actual_results": [
+    {
+      "strategy": "severity-first",
+      "selected": ["expensive-road-rebuild"],
+      "total_cost": 150,
+      "remaining_budget": 0,
+      "benefit": 0
+    },
+    {
+      "strategy": "dependency-aware exact small set",
+      "selected": ["repair-crossing-a", "repair-crossing-b"],
+      "total_cost": 110,
+      "remaining_budget": 40,
+      "benefit": 2
+    }
+  ],
+  "recorded_at": "2026-12-03",
+  "command": "backend/.venv/bin/python scripts/benchmark_repair_optimizer.py"
+}

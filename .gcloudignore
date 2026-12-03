@@ -1,0 +1,16 @@
+.gcloudignore
+.git
+.gitignore
+#!include:.gitignore
+**/node_modules/
+**/.venv/
+**/__pycache__/
+**/dist/
+client/expo/dist*/
+**/.terraform/
+**/*.tfstate*
+**/*.tfvars
+**/*.tfvars.json
+**/*.tfplan
+**/.env
+**/.env.*

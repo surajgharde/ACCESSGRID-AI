@@ -1,0 +1,14 @@
+FROM postgis/postgis:16-3.4-alpine
+
+# PostGIS is included in the base image. pgvector is installed for civic
+# knowledge RAG and semantic duplicate detection. The Alpine postgis image
+# compiles PostgreSQL under /usr/local, while the pgvector package targets
+# /usr/share/postgresql16, so install its files into the active PostgreSQL
+# directories.
+RUN apk add --no-cache postgresql-pgvector \
+    && mkdir -p /usr/local/lib/postgresql /usr/local/share/postgresql/extension \
+    && cp /usr/lib/postgresql16/vector.so /usr/local/lib/postgresql/ \
+    && cp /usr/share/postgresql16/extension/vector*.sql /usr/local/share/postgresql/extension/ \
+    && cp /usr/share/postgresql16/extension/vector.control /usr/local/share/postgresql/extension/
+
+COPY infrastructure/docker/initdb/01-extensions.sql /docker-entrypoint-initdb.d/01-extensions.sql

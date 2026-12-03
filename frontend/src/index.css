@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 180 20% 98%;
+    --foreground: 183 55% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 183 55% 10%;
+    --primary: 181 66% 25%;
+    --primary-foreground: 180 25% 98%;
+    --secondary: 36 88% 53%;
+    --secondary-foreground: 30 70% 12%;
+    --muted: 180 16% 93%;
+    --muted-foreground: 184 16% 38%;
+    --accent: 174 38% 90%;
+    --accent-foreground: 181 60% 18%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 182 20% 86%;
+    --input: 182 20% 84%;
+    --ring: 181 65% 32%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    background-image:
+      radial-gradient(circle at 10% 0%, rgba(44, 135, 131, 0.09), transparent 40%),
+      radial-gradient(circle at 90% 5%, rgba(238, 143, 23, 0.08), transparent 38%);
+    min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Sora", Inter, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer components {
+  .surface {
+    @apply rounded-2xl border border-border/80 bg-card shadow-soft;
+  }
+
+  .label {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+  }
+
+  .field {
+    @apply w-full rounded-xl border border-input bg-white px-3.5 py-2.5 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground/60 focus:border-primary/60 focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-border bg-white/80 px-2.5 py-1 text-xs font-medium text-muted-foreground;
+  }
+
+  .link {
+    @apply font-medium text-primary underline-offset-4 hover:underline;
+  }
+
+  .data-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  .data-table th {
+    @apply border-b border-border/70 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground;
+  }
+  .data-table td {
+    @apply border-b border-border/50 px-3 py-3 align-top;
+  }
+}
+
+.maplibregl-popup-content {
+  border-radius: 14px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 16px 40px -20px rgba(8, 35, 35, 0.6) !important;
+  font-family: Inter, sans-serif !important;
+}
+
+.maplibregl-ctrl-group {
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+
+.map-shell .maplibregl-canvas {
+  outline: none;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(33, 108, 106, 0.25);
+  border-radius: 999px;
+}

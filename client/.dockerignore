@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.expo/
+web-build/
+test-results/
+playwright-report/
+expo/node_modules/
+*.log
+.env*
+!.env.example

@@ -1,0 +1,180 @@
+#!/bin/bash
+# GCE first-boot bootstrap for the ACCESSGRID single-VM deployment.
+# Rendered by Terraform; runs as root.  It is idempotent across reboots.
+set -euo pipefail
+umask 077
+
+exec > >(tee -a /var/log/accessgrid-startup.log) 2>&1
+
+PROJECT_ID="${project_id}"
+ENV_SECRET="${env_secret}"
+CONFIG_BUCKET="${config_bucket}"
+DATA_DEVICE="${data_device}"
+MOUNT_POINT="${mount_point}"
+DOCKER_ROOT="$${MOUNT_POINT}/docker"
+APP_DIR="/opt/accessgrid"
+rm -f "$APP_DIR/bootstrap-ready"
+INITIAL_IMAGE_PREFIX="${image_prefix}"
+INITIAL_IMAGE_TAG="${initial_image_tag}"
+
+export DEBIAN_FRONTEND=noninteractive
+
+apt_retry() {
+  for _ in $(seq 1 20); do
+    if "$@"; then return 0; fi
+    sleep 5
+  done
+  return 1
+}
+
+apt_retry apt-get update
+apt-get install -y --no-install-recommends ca-certificates curl gnupg python3 rsync
+
+# ------------------------------------------------------------------ data disk
+for _ in $(seq 1 30); do
+  [ -e "$DATA_DEVICE" ] && break
+  sleep 2
+done
+if [ ! -e "$DATA_DEVICE" ]; then
+  echo "Attached data disk $DATA_DEVICE not found" >&2
+  exit 1
+fi
+if ! blkid "$DATA_DEVICE" >/dev/null 2>&1; then
+  mkfs.ext4 -F -m 0 "$DATA_DEVICE"
+fi
+mkdir -p "$MOUNT_POINT"
+if ! mountpoint -q "$MOUNT_POINT"; then
+  mount -o discard,defaults,nofail "$DATA_DEVICE" "$MOUNT_POINT"
+fi
+DATA_UUID="$(blkid -s UUID -o value "$DATA_DEVICE")"
+if ! grep -q "UUID=$DATA_UUID" /etc/fstab; then
+  echo "UUID=$DATA_UUID $MOUNT_POINT ext4 discard,defaults,nofail 0 2" >> /etc/fstab
+fi
+if ! mountpoint -q "$MOUNT_POINT"; then
+  echo "Data disk is not mounted at $MOUNT_POINT" >&2
+  exit 1
+fi
+
+# --------------------------------------------------------------------- docker
+if ! command -v docker >/dev/null 2>&1; then
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  . /etc/os-release
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $${VERSION_CODENAME} stable" \
+    > /etc/apt/sources.list.d/docker.list
+  apt_retry apt-get update
+  apt-get install -y --no-install-recommends \
+    docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+fi
+
+# Move Docker's data-root onto the attached disk exactly once.
+if ! grep -q '"data-root"' /etc/docker/daemon.json 2>/dev/null; then
+  systemctl stop docker.socket docker >/dev/null 2>&1 || true
+  mkdir -p "$DOCKER_ROOT"
+  if [ -d /var/lib/docker ] && [ -n "$(ls -A /var/lib/docker 2>/dev/null || true)" ]; then
+    rsync -a /var/lib/docker/ "$DOCKER_ROOT"/
+  fi
+  cat > /etc/docker/daemon.json <<EOF
+{
+  "data-root": "$DOCKER_ROOT",
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "20m", "max-file": "5" },
+  "live-restore": true
+}
+EOF
+fi
+systemctl enable docker
+systemctl restart docker
+for _ in $(seq 1 30); do
+  docker info >/dev/null 2>&1 && break
+  sleep 2
+done
+ACTUAL_ROOT="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"
+if [ "$ACTUAL_ROOT" != "$DOCKER_ROOT" ]; then
+  echo "Docker data-root mismatch: expected $DOCKER_ROOT, got $ACTUAL_ROOT" >&2
+  exit 1
+fi
+docker compose version
+
+# ----------------------------------------------------------- application files
+mkdir -p "$APP_DIR"
+chmod 0755 "$APP_DIR"
+cat > "$APP_DIR/deploy.env" <<EOF
+PROJECT_ID='$PROJECT_ID'
+ENV_SECRET='$ENV_SECRET'
+CONFIG_BUCKET='$CONFIG_BUCKET'
+EOF
+chmod 0644 "$APP_DIR/deploy.env"
+
+TOKEN=""
+for _ in $(seq 1 30); do
+  TOKEN="$(curl -fsS \
+    -H "Metadata-Flavor: Google" \
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' 2>/dev/null || true)"
+  [ -n "$TOKEN" ] && break
+  sleep 2
+done
+if [ -z "$TOKEN" ]; then
+  echo "Could not obtain a VM metadata access token" >&2
+  exit 1
+fi
+
+fetch_gcs() {
+  local object="$1"
+  local destination="$2"
+  curl -fsSL \
+    -H "Authorization: Bearer $TOKEN" \
+    "https://storage.googleapis.com/storage/v1/b/$CONFIG_BUCKET/o/$object?alt=media" \
+    -o "$destination.tmp"
+  mv "$destination.tmp" "$destination"
+}
+
+fetch_gcs compose.yaml "$APP_DIR/compose.yaml"
+fetch_gcs Caddyfile.tls "$APP_DIR/Caddyfile.tls"
+fetch_gcs Caddyfile.http "$APP_DIR/Caddyfile.http"
+fetch_gcs fetch-env.sh "$APP_DIR/fetch-env.sh"
+fetch_gcs deploy.sh "$APP_DIR/deploy.sh"
+chmod 0755 "$APP_DIR/fetch-env.sh" "$APP_DIR/deploy.sh"
+chmod 0644 "$APP_DIR/compose.yaml" "$APP_DIR/Caddyfile.tls" "$APP_DIR/Caddyfile.http"
+
+"$APP_DIR/fetch-env.sh"
+
+if [ ! -f "$APP_DIR/release.env" ]; then
+  cat > "$APP_DIR/release.env" <<EOF
+IMAGE_PREFIX=$INITIAL_IMAGE_PREFIX
+IMAGE_TAG=$INITIAL_IMAGE_TAG
+EOF
+  chmod 0600 "$APP_DIR/release.env"
+fi
+
+# -------------------------------------------------------------------- systemd
+cat > /etc/systemd/system/accessgrid.service <<'EOF'
+[Unit]
+Description=ACCESSGRID AI Docker Compose stack
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/accessgrid
+ExecStart=/usr/bin/docker compose --env-file .env --env-file release.env up -d --remove-orphans
+ExecStop=/usr/bin/docker compose --env-file .env --env-file release.env down
+TimeoutStartSec=900
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable accessgrid
+# The first Cloud Build has not run yet, so this may fail until images exist.
+systemctl start accessgrid || true
+
+# Publish readiness only after secrets, files and the service unit are installed.
+touch "$APP_DIR/bootstrap-ready"
+chmod 0644 "$APP_DIR/bootstrap-ready"

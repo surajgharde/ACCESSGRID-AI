@@ -1,0 +1,4 @@
+# Optional geospatial ingestion dependency.
+# The import script uses OSMnx where available and degrades with a clear error.
+#   pip install -r requirements-geo.txt
+osmnx==2.2.0

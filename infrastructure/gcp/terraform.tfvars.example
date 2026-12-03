@@ -1,0 +1,41 @@
+# Copy to terraform.tfvars and edit. Do not commit terraform.tfvars.
+
+project_id = "my-gcp-project"
+region     = "us-central1"
+zone       = "us-central1-a"
+name       = "accessgrid"
+
+# demo = seeded synthetic data + deterministic labelled AI fixtures.
+# production = no demo seed, real Gemini (if key supplied), real city bootstrap.
+deployment_mode = "demo"
+
+# Leave empty to run an HTTP demo on the static IP. Set a DNS name for HTTPS.
+# production requires a domain.
+domain = ""
+
+# Optional. In production, supplying a key selects AI_MODE=real; without one the
+# deployment runs with AI_MODE=disabled and AI actions fail visibly.
+gemini_api_key = ""
+
+# Optional; generated when empty. Exposed as the sensitive demo_password output.
+demo_password = ""
+
+# Set these only after connecting the repository in Cloud Build.
+github_owner  = ""
+github_repo   = ""
+github_branch = "main"
+create_trigger = true
+
+subnet_cidr          = "10.42.0.0/24"
+machine_type         = "e2-standard-2"
+data_disk_size_gb    = 50
+snapshot_retention_days = 14
+
+labels = {
+  app        = "accessgrid-ai"
+  managed-by = "terraform"
+}
+
+# Optional browser-visible token; restrict it to your site's URLs.
+mapbox_public_token   = ""
+map_satellite_enabled = true

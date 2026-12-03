@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+coverage/
+playwright-report/
+test-results/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime
+*.log
+.DS_Store
+/tmp/
+backend/.alembic.lock
+
+# Data
+minio-data/
+pgdata/
+
+# Generated clients and cloud credentials/state
+client/dist/
+client/expo/.expo/
+client/expo/dist*/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+*.pem
+*.key

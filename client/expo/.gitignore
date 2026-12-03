@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist/
+dist-web/
+dist-native/
+web-build/
+*.log
+.env*
+!.env.example

@@ -1,0 +1,87 @@
+name: ci
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Build PostGIS + pgvector database image
+        run: docker build -f infrastructure/docker/Dockerfile.db -t accessgrid-db:ci .
+      - name: Start isolated database
+        run: |
+          docker run -d --name accessgrid-ci-db \
+            -e POSTGRES_USER=accessgrid \
+            -e POSTGRES_PASSWORD=accessgrid \
+            -e POSTGRES_DB=accessgrid \
+            -p 5432:5432 accessgrid-db:ci
+          for i in $(seq 1 60); do
+            if docker exec accessgrid-ci-db pg_isready -U accessgrid -d accessgrid >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker exec accessgrid-ci-db psql -U accessgrid -d accessgrid -c "CREATE DATABASE accessgrid_test;"
+      - name: Install backend dependencies
+        run: |
+          cd backend
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -r requirements-dev.txt
+      - name: Verify migrations and run tests
+        env:
+          TEST_DATABASE_URL: postgresql+asyncpg://accessgrid:accessgrid@localhost:5432/accessgrid_test
+        run: |
+          cd backend
+          .venv/bin/alembic -x db_url="$TEST_DATABASE_URL" upgrade head
+          .venv/bin/pytest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+      - name: Canonical client tests and build
+        run: |
+          cd client
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+      - name: Alternate frontend tests and build
+        run: |
+          cd frontend
+          npm ci
+          npm test
+          npm run build
+      - name: Browser regression tests
+        run: |
+          cd client
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:e2e
+          cd ../frontend
+          npm run e2e
+      - name: Expo project validation
+        run: |
+          cd client/expo
+          npm ci
+          npx tsc --noEmit
+          npx expo export --platform web --output-dir dist-web
+      - name: Docker image build check
+        run: |
+          docker build -f backend/Dockerfile backend -t accessgrid-backend:ci
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.7.0"
+      - name: Validate GCP deployment assets
+        run: ./deploy/gcp/validate.sh
+      - name: Stop database
+        if: always()
+        run: docker rm -f accessgrid-ci-db || true

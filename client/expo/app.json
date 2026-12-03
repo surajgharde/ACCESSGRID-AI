@@ -1,0 +1,57 @@
+{
+  "expo": {
+    "name": "ACCESSGRID AI",
+    "slug": "accessgrid-ai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "accessgrid",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ai.accessgrid.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "ACCESSGRID AI uses the camera so you can photograph a civic infrastructure issue.",
+        "NSPhotoLibraryUsageDescription": "ACCESSGRID AI uses your photo library so you can attach evidence to a civic report.",
+        "NSPhotoLibraryAddUsageDescription": "ACCESSGRID AI may save a complaint document or evidence image when you choose to.",
+        "NSLocationWhenInUseUsageDescription": "ACCESSGRID AI uses your location only when you choose to pin a report or route.",
+        "NSMicrophoneUsageDescription": "ACCESSGRID AI uses the microphone so you can record an audio description for a civic report.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true,
+          "NSAllowsArbitraryLoadsInWebContent": true
+        }
+      }
+    },
+    "android": {
+      "package": "ai.accessgrid.app",
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_AUDIO",
+        "RECORD_AUDIO",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "webUrl": "http://localhost:8080"
+    }
+  }
+}

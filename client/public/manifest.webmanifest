@@ -1,0 +1,13 @@
+{
+  "name": "ACCESSGRID AI",
+  "short_name": "ACCESSGRID",
+  "description": "Report civic barriers, explore the public map, and plan accessible pedestrian routes.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f8f2",
+  "theme_color": "#173c3c",
+  "icons": [
+    {"src": "/icon-light-32x32.png", "sizes": "32x32", "type": "image/png"},
+    {"src": "/apple-icon.png", "sizes": "180x180", "type": "image/png"}
+  ]
+}

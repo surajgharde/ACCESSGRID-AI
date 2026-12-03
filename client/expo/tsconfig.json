@@ -1,0 +1,10 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "types": ["node"]
+  },
+  "include": ["App.tsx", "App.web.tsx", "*.ts", "**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", "dist", ".expo", "web-build"]
+}

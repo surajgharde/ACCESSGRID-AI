@@ -1,0 +1,166 @@
+# Production-style Compose stack used by the GCP deployment.
+#
+# Images are built by Cloud Build and pulled from Artifact Registry.  Only Caddy
+# publishes host ports: 80/443 for the application and 9000 for the HTTP-only
+# demo media endpoint.  The database, Redis and MinIO are never publicly
+# exposed.  Persistent Docker volumes live on the attached data disk because the
+# VM startup script points Docker's data-root there.
+
+name: accessgrid
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-app: &app
+  restart: unless-stopped
+  logging: *default-logging
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  db:
+    image: ${IMAGE_PREFIX}/db:${IMAGE_TAG}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-accessgrid}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    shm_size: 256mb
+    stop_grace_period: 60s
+    restart: unless-stopped
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging: *default-logging
+
+  minio:
+    # Pin a verified MinIO release/digest for long-lived production use.  The
+    # official image could not be pulled in the authoring environment, so this
+    # repository keeps the same tag used by the local Compose stack.
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}
+      MINIO_BROWSER: "off"
+    volumes:
+      - miniodata:/data
+    restart: unless-stopped
+    logging: *default-logging
+
+  backend:
+    <<: *app
+    image: ${IMAGE_PREFIX}/backend:${IMAGE_TAG}
+    env_file:
+      - .env
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000
+             --proxy-headers --forwarded-allow-ips='*'"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 45s
+    stop_grace_period: 30s
+
+  worker:
+    <<: *app
+    image: ${IMAGE_PREFIX}/backend:${IMAGE_TAG}
+    env_file:
+      - .env
+    command: ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 60s
+
+  beat:
+    <<: *app
+    image: ${IMAGE_PREFIX}/backend:${IMAGE_TAG}
+    env_file:
+      - .env
+    command: ["celery", "-A", "app.workers.celery_app.celery_app", "beat", "--loglevel=INFO"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    image: ${IMAGE_PREFIX}/frontend:${IMAGE_TAG}
+    depends_on:
+      backend:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      # Used only by Caddyfile.http for the HTTP demo profile.  The GCP
+      # firewall does not open 9000 when a TLS domain is configured.
+      - "${MEDIA_BIND:-0.0.0.0}:9000:9000"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      MEDIA_DOMAIN: ${MEDIA_DOMAIN:-media.localhost}
+    volumes:
+      - ./Caddyfile.${CADDY_MODE:?Set CADDY_MODE to tls or http}:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    restart: unless-stopped
+    logging: *default-logging
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  caddy_data:
+  caddy_config:

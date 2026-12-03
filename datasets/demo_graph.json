@@ -1,0 +1,35 @@
+{
+  "description": "Synthetic pedestrian graph fixture for automated tests and offline demos. Not real infrastructure data.",
+  "attribution": "Synthetic ACCESSGRID demo data; not OpenStreetMap.",
+  "nodes": [
+    {"key": "A", "lat": 18.5000, "lon": 73.8000, "name": "Demo Residence", "type": "ACCESS_POINT"},
+    {"key": "B", "lat": 18.5010, "lon": 73.8020, "name": "Demo Lane Junction", "type": "JUNCTION"},
+    {"key": "C", "lat": 18.5020, "lon": 73.8040, "name": "Demo Crossing", "type": "JUNCTION"},
+    {"key": "D", "lat": 18.5030, "lon": 73.8060, "name": "Demo Hospital Approach", "type": "JUNCTION"},
+    {"key": "H", "lat": 18.5045, "lon": 73.8080, "name": "Demo Hospital", "type": "DESTINATION"},
+    {"key": "S", "lat": 18.5060, "lon": 73.8005, "name": "Demo School", "type": "DESTINATION"},
+    {"key": "M", "lat": 18.5080, "lon": 73.8025, "name": "Demo Metro", "type": "DESTINATION"},
+    {"key": "X", "lat": 18.4990, "lon": 73.7990, "name": "Demo Pharmacy", "type": "DESTINATION"},
+    {"key": "I", "lat": 18.5095, "lon": 73.8095, "name": "Isolated Clinic", "type": "DESTINATION"}
+  ],
+  "edges": [
+    {"key": "e-ab", "from": "A", "to": "B", "length_m": 220.0, "condition": "GOOD", "stairs": false, "width_m": 2.0, "has_ramp": null, "crossing": "footpath", "verified": true},
+    {"key": "e-bc", "from": "B", "to": "C", "length_m": 210.0, "condition": "FAIR", "stairs": false, "width_m": 1.8, "has_ramp": true, "crossing": "crosswalk", "verified": true},
+    {"key": "e-cd", "from": "C", "to": "D", "length_m": 250.0, "condition": "POOR", "stairs": false, "width_m": 1.5, "has_ramp": false, "crossing": "crosswalk", "verified": true},
+    {"key": "e-dh", "from": "D", "to": "H", "length_m": 180.0, "condition": "GOOD", "stairs": false, "width_m": 2.0, "has_ramp": null, "crossing": "footpath", "verified": true},
+    {"key": "e-bs", "from": "B", "to": "S", "length_m": 300.0, "condition": "FAIR", "stairs": true, "width_m": 1.6, "has_ramp": null, "crossing": "footpath", "verified": true},
+    {"key": "e-sm", "from": "S", "to": "M", "length_m": 200.0, "condition": "GOOD", "stairs": false, "width_m": 1.7, "has_ramp": null, "crossing": "footpath", "verified": true},
+    {"key": "e-bm", "from": "B", "to": "M", "length_m": 400.0, "condition": "POOR", "stairs": false, "width_m": 0.9, "has_ramp": null, "crossing": "footpath", "verified": true},
+    {"key": "e-cm", "from": "C", "to": "M", "length_m": 360.0, "condition": "GOOD", "stairs": false, "width_m": 1.6, "has_ramp": true, "crossing": "crosswalk", "verified": true},
+    {"key": "e-mh", "from": "M", "to": "H", "length_m": 300.0, "condition": "UNKNOWN", "stairs": false, "width_m": null, "has_ramp": null, "crossing": "footpath", "verified": false},
+    {"key": "e-ds", "from": "D", "to": "S", "length_m": 280.0, "condition": "UNKNOWN", "stairs": false, "width_m": null, "has_ramp": null, "crossing": null, "verified": false},
+    {"key": "e-ax", "from": "A", "to": "X", "length_m": 160.0, "condition": "GOOD", "stairs": false, "width_m": 1.5, "has_ramp": null, "crossing": "footpath", "verified": true}
+  ],
+  "destinations": [
+    {"name": "Demo Hospital", "type": "HOSPITAL", "node": "H"},
+    {"name": "Demo School", "type": "SCHOOL", "node": "S"},
+    {"name": "Demo Metro Station", "type": "METRO_STATION", "node": "M"},
+    {"name": "Demo Pharmacy", "type": "PHARMACY", "node": "X"},
+    {"name": "Isolated Clinic", "type": "OTHER", "node": "I"}
+  ]
+}

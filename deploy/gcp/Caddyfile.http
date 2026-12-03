@@ -1,0 +1,37 @@
+{
+	admin off
+}
+
+:80 {
+	encode gzip
+	request_body {
+		max_size 30MB
+	}
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(self), camera=(self), microphone=(self)"
+		-Server
+	}
+
+	handle /api/v1/map/events* {
+		reverse_proxy frontend:80 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}
+
+# HTTP-only demo media endpoint.  The GCP firewall only opens 9000 when no
+# TLS domain is configured.  Presigned MinIO URLs use http://<vm-ip>:9000.
+:9000 {
+	header {
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	reverse_proxy minio:9000
+}
