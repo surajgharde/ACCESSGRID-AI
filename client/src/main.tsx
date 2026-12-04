@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/sora'
 import './styles.css'
+import { LiveRegionHost, RouteAnnouncer, documentTitle } from './a11y'
 import { ApiError } from './api'
 import { AuthProvider, Guard } from './auth'
 import { Home } from './home'
@@ -26,6 +27,8 @@ const AuthorityIssue = lazy(() => import('./authority').then(module => ({ defaul
 const Planning = lazy(() => import('./planning'))
 const Admin = lazy(() => import('./admin').then(module => ({ default: module.Admin })))
 const Analytics = lazy(() => import('./admin').then(module => ({ default: module.Analytics })))
+
+document.title = documentTitle(window.location.pathname)
 
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (count, error) => count < 1 && (!(error instanceof ApiError) || error.status >= 500) } } })
 
@@ -62,5 +65,5 @@ createRoot(document.getElementById('root')!).render(
       </Route>
       <Route path="*" element={<NotFound />} />
     </Route>
-  </Routes><ConfirmHost/></Suspense></BrowserRouter></AuthProvider></QueryClientProvider>,
+  </Routes><RouteAnnouncer/><ConfirmHost/><LiveRegionHost/></Suspense></BrowserRouter></AuthProvider></QueryClientProvider>,
 )
