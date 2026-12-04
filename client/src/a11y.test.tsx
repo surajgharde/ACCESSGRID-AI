@@ -232,10 +232,13 @@ describe('stylesheet contrast', () => {
     }
   }
 
-  it('reads the palette from the stylesheet rather than a copy', () => {
+  it('reads the palette and its mixes from the stylesheet rather than a copy', () => {
     expect(light.paper).toMatch(/^#[0-9a-f]{6}$/i)
     expect(dark.paper).not.toBe(light.paper)
-    expect(Object.keys(light)).toContain('control')
+    // The control border and the panel divider are separate tokens on purpose: only the
+    // control boundary has to meet 3:1, and conflating them is what caused the failure.
+    expect(mixes.control).toMatchObject({ from: 'teal', to: 'paper' })
+    expect(mixes.line.percent).toBeLessThan(mixes.control.percent)
   })
 })
 

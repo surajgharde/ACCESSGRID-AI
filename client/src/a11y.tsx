@@ -88,6 +88,20 @@ export function focusHeading(selector: string) {
   return true
 }
 
+/**
+ * Sends focus to the main landmark. A bare fragment link moves only the sequential focus
+ * starting point, which leaves document.activeElement on the body and strands anything that
+ * reads focus; making the landmark programmatically focusable fixes that.
+ */
+export function focusMain() {
+  const main = document.getElementById('main')
+  if (!main) return false
+  main.setAttribute('tabindex', '-1')
+  main.setAttribute('data-route-heading', '')
+  main.focus()
+  return true
+}
+
 export function RouteAnnouncer() {
   const { pathname } = useLocation()
   const initial = useRef(true)

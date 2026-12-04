@@ -241,6 +241,20 @@ python ../scripts/import_osm.py --bbox 73.78,18.46,73.90,18.56 --network walk
 
 Imported OSM data is unverified; missing attributes remain unknown. Attribution: © OpenStreetMap contributors (ODbL).
 
+## Accessibility
+
+The canonical client targets **WCAG 2.2 Level AA**, enforced by two test layers: `axe-core` over
+components in `client/src/a11y.test.tsx`, and `@axe-core/playwright` over real pages in both light
+and dark mode in `client/e2e/a11y.spec.ts`, alongside keyboard journeys for the skip link, route
+focus, the dialog focus trap and form error focus. A stylesheet test parses the palette in
+`client/src/styles.css` — hex tokens and `color-mix()` percentages — and fails if a documented
+contrast pair drops below its threshold.
+
+This is a conformance target supported by automated checks, not a certified audit: no third-party
+audit and no assistive-technology user testing have been performed, the map canvas is third-party,
+and the interface is English-only. See [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) for the full
+list of what is and is not covered.
+
 ## Tests
 
 ```bash
@@ -300,7 +314,7 @@ deploy/docker/   portable production Compose stack built from this repo's Docker
 deploy/gcp/      production-style Compose, Caddy, Cloud Build and VM scripts
 scripts/         dev/seed/test helpers, OSM import, demo graph, benchmark
 datasets/        labelled AI cases + deterministic demo graph + benchmark notes
-docs/            testing, geospatial and demo guides
+docs/            accessibility, testing, geospatial and demo guides
 ```
 
 ## Expo Go / native
@@ -321,6 +335,7 @@ emulator/simulator/physical-device URLs and limitations.
 - [deploy/cloudrun/README.md](deploy/cloudrun/README.md) — Cloud Run deployment from GitHub with a Dockerfile build
 - [deploy/docker/README.md](deploy/docker/README.md) — portable Docker deployment on any host
 - [infrastructure/gcp/README.md](infrastructure/gcp/README.md) — GCP repo-connected deployment
+- [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) — WCAG 2.2 AA target, what is tested, what is not covered
 - [docs/TESTING.md](docs/TESTING.md), [docs/GEOSPATIAL.md](docs/GEOSPATIAL.md), [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
 - [AGENTS.md](AGENTS.md) — permanent engineering rules
 

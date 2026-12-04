@@ -47,10 +47,27 @@ These rules apply to every contributor and AI agent working on ACCESSGRID AI.
 - Record technical decisions, actual commands, actual test results and unresolved blockers in `BUILD_PROGRESS.md`
   after every development stage.
 
+## Accessibility rules
+
+- The canonical client (`client/`) targets WCAG 2.2 Level AA. Treat a new accessibility
+  regression as a defect, not a nice-to-have: this platform documents barriers to movement.
+- Every route renders one `<main id="main">`, one `<h1>`, and an entry in the route title map in
+  `client/src/a11y.tsx` so the tab title matches the heading.
+- Never convey status by colour alone. Keep the text label alongside any colour or icon.
+- A dialog must take focus, confine Tab, close on Escape and restore focus to its trigger. Use
+  `useFocusTrap`; do not hand-roll a second implementation.
+- Associate field errors with their control (`FieldSpec.error`), and move focus to a submission
+  failure instead of only rendering it.
+- Announce asynchronous changes that have no visible focus move through `announce()`.
+- Borders that identify a form control use `--control` (>= 3:1). `--line` is for decorative
+  dividers only. Add any new colour pair to the contrast table in `client/src/a11y.test.tsx`.
+- Do not claim conformance, an audit, or assistive-technology testing that has not happened.
+  Record accessibility limitations in `docs/ACCESSIBILITY.md`.
+
 ## Definition of done for a stage
 
 - Code compiles and type-checks.
-- Relevant backend tests and frontend build/tests pass.
+- Relevant backend tests and frontend build/tests pass, including the client accessibility suites.
 - Migrations execute from an empty database.
 - Documentation and `.env.example` are updated.
 - `BUILD_PROGRESS.md` records actual outcomes and remaining blockers.
