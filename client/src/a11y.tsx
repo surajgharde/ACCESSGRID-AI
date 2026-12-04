@@ -75,6 +75,19 @@ export const documentTitle = (pathname: string) => `${routeTitle(pathname)} — 
  * Pages render their own heading behind Suspense, so focus waits for the heading to appear
  * instead of assuming it is already in the document.
  */
+/**
+ * Moves keyboard focus to a heading so a region that just replaced its contents is where
+ * the keyboard lands. Returns false when the heading is not in the document yet.
+ */
+export function focusHeading(selector: string) {
+  const heading = document.querySelector<HTMLElement>(selector)
+  if (!heading) return false
+  heading.setAttribute('tabindex', '-1')
+  heading.setAttribute('data-route-heading', '')
+  heading.focus()
+  return true
+}
+
 export function RouteAnnouncer() {
   const { pathname } = useLocation()
   const initial = useRef(true)
@@ -87,12 +100,8 @@ export function RouteAnnouncer() {
     const title = routeTitle(pathname)
     let done = false
     const settle = () => {
-      const heading = document.querySelector<HTMLElement>('main h1')
-      if (!heading || done) return
+      if (done || !focusHeading('main h1')) return
       done = true
-      heading.setAttribute('tabindex', '-1')
-      heading.setAttribute('data-route-heading', '')
-      heading.focus()
       announce(`${title}. Page loaded.`)
       observer.disconnect()
       window.clearTimeout(timer)

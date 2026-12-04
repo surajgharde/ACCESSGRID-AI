@@ -1,8 +1,9 @@
 import { displayTitle } from './display-title'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { FeatureCollection } from 'geojson'
+import { announce } from './a11y'
 import { apiBase, endpoint, useApi } from './api'
 import { IssueRecord, publicImpact } from './public'
 import MapView from './map-view'
@@ -40,6 +41,16 @@ export default function LiveMap() {
     const p = feature.properties
     return p?.id ? [{ id: String(p.id), title: String(p.title || p.public_reference || 'Open issue'), severity: String(p.severity || 'UNKNOWN'), is_demo: p.is_demo === true }] : []
   }), [issues.data])
+  // Filtering, panning and stream updates change the result set without any visible focus move.
+  const count = issues.data?.count
+  const announcedCount = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (count === undefined || announcedCount.current === count) return
+    const first = announcedCount.current === undefined
+    announcedCount.current = count
+    if (first) return
+    announce(`${count} ${clustered ? (count === 1 ? 'map cluster' : 'map clusters') : (count === 1 ? 'report' : 'reports')} in the current view.`)
+  }, [count, clustered])
   return <main id="main" className="page">
     <PageTitle tag="PUBLIC MAP" title="Live civic map" action={<ActionLink to="/report" variant="primary">Report an issue</ActionLink>}>Explore approved reports, neighbourhoods and destinations. Map records update from the civic API.</PageTitle>
     <section className="panel stack">
@@ -79,7 +90,7 @@ export default function LiveMap() {
       </aside>
       <MapView issues={issues.data} destinations={showDestinations ? destinations.data : undefined} infrastructure={infra ? infrastructure.data : undefined} focus={focus} cluster={!clustered} onIssueSelect={setSelected} onBoundsChange={(value, level) => { setBbox(value); setZoom(level) }} />
     </div>
-    <div className="map-key" aria-label="Map legend">{Object.entries(severityColors).map(([name, color]) => <span key={name}><i style={{ background: color }} />{titleCase(name)}</span>)}<span><i style={{ background: '#356c85' }} />Destinations</span></div>
+    <section className="map-key" aria-label="Map legend">{Object.entries(severityColors).map(([name, color]) => <span key={name}><i aria-hidden="true" style={{ background: color }} />{titleCase(name)}</span>)}<span><i aria-hidden="true" style={{ background: '#356c85' }} />Destinations</span></section>
     <section className="panel stack"><h2>Area accessibility summary</h2><p>Choose a city and area. Unknown infrastructure remains unknown; demo geometry is not an official ward boundary.</p>
       {city ? <QueryState query={wards}><label className="field">Filter by area<select value={ward} onChange={event => { setWard(event.target.value); setSelected('') }}><option value="">All areas</option>{list(wards.data).map(item => <option key={item.id} value={item.id}>{displayTitle(item.name, item.is_demo)}</option>)}</select></label></QueryState> : <p>Select a city above to inspect its configured areas.</p>}
       {ward && <QueryState query={summary}><RecordView data={publicImpact(summary.data)} /></QueryState>}

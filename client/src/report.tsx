@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { announce, focusHeading } from './a11y'
 import { api, useAction, useApi } from './api'
 import { isPoint, pointGeo } from './map-view'
 import {
@@ -29,6 +30,14 @@ import {
 
 const MapView = lazy(() => import('./map-view'))
 const PROCESSING = ['SUBMITTED', 'AI_PROCESSING']
+// Each wizard stage replaces the whole panel, so the change has to be announced.
+const STAGE_LABELS: Record<string, string> = {
+  describe: 'Step 1 of 3. Describe the barrier.',
+  analysing: 'Step 2 of 3. Analysing your report.',
+  failed: 'Analysis unsuccessful.',
+  review: 'Step 3 of 3. Review the AI draft.',
+  status: 'Report status updated.',
+}
 const MAX_BYTES = 25 * 1024 * 1024
 const CATEGORY_OPTIONS = options([
   'ROAD',
@@ -427,6 +436,22 @@ export default function ReportWizard() {
     }, 2_500)
     return () => window.clearInterval(timer)
   }, [polling, refetch])
+
+  const stage = !id || status === 'DRAFT' ? 'describe'
+    : polling ? 'analysing'
+    : status === 'AI_FAILED' ? 'failed'
+    : status === 'PENDING_CITIZEN_CONFIRMATION' ? 'review'
+    : status ? 'status'
+    : null
+  const announced = useRef<string | null>(null)
+  useEffect(() => {
+    if (!stage || announced.current === stage) return
+    const first = announced.current === null
+    announced.current = stage
+    if (first) return
+    announce(STAGE_LABELS[stage])
+    focusHeading('main h2')
+  }, [stage])
 
   const onCreated = (next: string) => {
     if (id === next) void refetch()
