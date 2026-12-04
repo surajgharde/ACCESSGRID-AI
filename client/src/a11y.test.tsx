@@ -137,7 +137,9 @@ describe('route titles and announcements', () => {
     expect(documentTitle('/map')).toBe('Live civic map — ACCESSGRID AI')
   })
 
-  it('sets the document title and announces the heading after a route change', async () => {
+  // The announcement and focus move on a real navigation are covered in e2e/a11y.spec.ts;
+  // remounting the router here resets the first-render guard, so this asserts the title only.
+  it('sets the document title from the route', async () => {
     const { rerender } = render(
       <>
         <LiveRegionHost />

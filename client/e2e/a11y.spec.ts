@@ -11,7 +11,18 @@ const scan = (page: Page) => new AxeBuilder({ page }).withTags(TAGS)
  * Serves deterministic civic records so a scan reports page defects rather than
  * an empty state caused by a missing backend.
  */
-async function stubApi(page: Page) {
+const citizen = {
+  id: 'user-1',
+  email: 'citizen@example.test',
+  full_name: 'Test Citizen',
+  roles: ['CITIZEN'],
+  is_active: true,
+  is_demo: true,
+  created_at: '2026-01-05T09:00:00Z',
+  mobility_profiles: [{ id: 'mp-1', profile_type: 'WHEELCHAIR', is_default: true }],
+}
+
+async function stubApi(page: Page, user: unknown = null) {
   const issue = {
     id: 'issue-1',
     public_reference: 'PUN-2026-0001',
@@ -30,7 +41,8 @@ async function stubApi(page: Page) {
 
   await page.route('**/api/v1/**', route => {
     const path = new URL(route.request().url()).pathname
-    const body = path.endsWith('/auth/me') ? { status: 401, json: { error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' } } }
+    const body = path.endsWith('/auth/me') ? (user ? { json: user } : { status: 401, json: { error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' } } })
+      : path.endsWith('/notifications/unread-count') ? { json: { unread: 2 } }
       : path.endsWith('/map/summary') ? { json: { public_issues: 34, demo_issues: 34, recorded_issues: 34 } }
       : path.endsWith('/map/config') ? { json: { center: [73.807, 18.56], zoom: 12, city_name: 'Pune', is_demo: true, basemaps, imagery_notice: 'Imagery is not live.' } }
       : path.endsWith('/map/places') ? { json: [{ id: 'area-1', city_id: 'city-1', name: 'Aundh', lat: 18.56, lon: 73.807, is_demo: true }] }
@@ -74,6 +86,38 @@ for (const [path, title] of pages) {
   }
 }
 
+// Signed-in pages carry the most complex forms in the application, including the report wizard.
+const citizenPages: [string, string][] = [
+  ['/report', 'Report a street barrier'],
+  ['/dashboard', 'My dashboard'],
+  ['/notifications', 'Notifications'],
+]
+
+for (const [path, title] of citizenPages) {
+  test(`${path} has no WCAG 2.2 AA violations for a signed-in citizen`, async ({ page }) => {
+    await stubApi(page, citizen)
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    const { violations } = await scan(page).exclude('.map-shell').analyze()
+    expect(
+      violations.map(item => `${item.id} (${item.impact}): ${item.help}\n  ${item.nodes.map(node => node.target.join(' ')).join('\n  ')}`).join('\n'),
+    ).toBe('')
+  })
+}
+
+test('a report wizard validation failure takes focus', async ({ page }) => {
+  await stubApi(page, citizen)
+  await page.goto('/report')
+  // The description is natively required, so fill it and leave the location empty to reach
+  // the component's own check rather than the browser's constraint validation.
+  await page.getByLabel('What happened?').fill('The kerb ramp at the crossing is broken.')
+  await page.getByRole('button', { name: 'Submit for AI review' }).click()
+  await expect(page.locator('.form-alert [role="alert"]')).toContainText(
+    'Describe the issue and enter an address or select a point.',
+  )
+  await expect(page.locator('.form-alert')).toBeFocused()
+})
+
 test('the live map and its controls have no WCAG 2.2 AA violations', async ({ page }) => {
   await stubApi(page)
   await page.goto('/map')
@@ -94,7 +138,8 @@ test('the skip link is the first stop and moves focus into the main landmark', a
   await expect(skip).toBeInViewport()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#main$/)
-  expect(await page.evaluate(() => document.activeElement?.closest('main')?.id ?? document.activeElement?.id)).toBe('main')
+  // Focus must land on the landmark itself, not merely move the sequential starting point.
+  await expect(page.locator('main#main')).toBeFocused()
 })
 
 test('a route change retitles the page and puts focus on the new heading', async ({ page }) => {

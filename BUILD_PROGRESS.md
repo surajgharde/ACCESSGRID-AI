@@ -522,3 +522,94 @@ Underlying API flags, stored provenance, descriptions and reference IDs remain
 unchanged. Include all records still controls inclusion of seeded reports.
 Validation: 11 client unit tests, 5 browser tests and TypeScript/build passed;
 existing bundle-size warning remains. This is a presentation-only change.
+
+## 2026-12-04 — WCAG 2.2 AA accessibility pass on the canonical client
+
+Scope: `client/` only. No backend, `frontend/`, Expo or deployment file changed. No schema change
+and no migration. The accessibility work is presentation and client behaviour plus tests and docs.
+
+### Findings and what was changed
+
+Audited the canonical client against WCAG 2.2 AA. Six defects were found and fixed.
+
+1. **Form-control borders failed 1.4.11 Non-text Contrast.** `--line`
+   (`color-mix(in srgb, var(--teal) 17%, var(--paper))`) was measured at **1.26:1** against
+   `--paper` and **1.35:1** against `--surface` in light mode, and 1.49:1 / 1.32:1 in dark mode,
+   against a 3:1 requirement. Input, select, textarea, outline-button and map-toolbar borders were
+   effectively invisible. Added a dedicated `--control` token at 70% teal, measured **3.08:1** and
+   **3.29:1** (light) and **5.38:1** and **4.78:1** (dark). `--line` is retained for decorative
+   panel dividers, which the criterion exempts; only boundaries that identify a control moved.
+2. **The hero heading period failed 1.4.3.** `--accent` (`#ee8f17`) measured **2.29:1** on
+   `--paper`, below the 3:1 large-text threshold. Added `--accent-text` (`#b45309`, **4.70:1**) for
+   that glyph. `--accent` remains for the decorative region dot. Dark mode already passed at 8.52:1
+   and reuses its existing value.
+3. **No route carried its own page title (2.4.2).** Every route shared the static `index.html`
+   title. Added a route title map in `client/src/a11y.tsx` that mirrors each visible `<h1>`, applied
+   on first paint and on every navigation.
+4. **Client-side navigation moved neither focus nor announcement (2.4.3, 4.1.3).** `Shell` scrolled
+   to the top and nothing else. `RouteAnnouncer` now waits for the new `<h1>` through a
+   `MutationObserver` (routes are lazy and render behind `Suspense`), focuses it, and announces
+   `"<title>. Page loaded."` in a polite live region, with a 3s fallback announcement if the heading
+   never arrives. The first page load deliberately does not steal focus.
+5. **The confirmation dialog declared `aria-modal="true"` without honouring it (2.1.2, 2.4.3).** It
+   took no focus, did not confine Tab, and dropped focus on close. Added `useFocusTrap`: initial
+   focus, Tab and Shift+Tab wrapping, Escape, and focus restoration to the trigger. The dialog's
+   separate Escape listener was removed as redundant. Added `aria-describedby` for the message.
+6. **Field errors and submission failures were not programmatically associated (1.3.1, 3.3.1).**
+   `FieldSpec.error` now sets `aria-invalid` and links the message via `aria-describedby`, chained
+   after help text. `Form` moves focus to the error alert on failure. The required asterisk is
+   `aria-hidden` so it no longer leaks into the accessible name; the native `required` attribute
+   carries the state.
+
+Also corrected: the mobile navigation disclosure dropped focus on the body when it closed
+(`useFocusReturn` returns it to the toggle, and Escape inside the panel now does too, plus
+outside-pointer dismissal); the skip link only moved the sequential focus starting point and left
+`document.activeElement` on the body (`focusMain` makes the landmark programmatically focusable);
+the map legend used `aria-label` on a generic `div`, which assistive technology ignores (now a
+labelled `section` with `aria-hidden` swatches); and the report wizard, live-map result count and
+pagination changed content with no announcement (all three now announce).
+
+Two defects were found in the new code during browser testing and fixed before completion: a
+temporal-dead-zone `ReferenceError` in `RouteAnnouncer` that crashed any route change, and an
+over-broad path match in the new e2e API stub.
+
+### Actual verification
+
+Local toolchain note: the repository's suites need Node 24 (CI uses 24). The workstation has Node
+22.13.1, where `undici@8.14.0` fails to load and `vitest` cannot start a worker. A portable Node
+24.23.0 was used for every run below. `corepack prepare pnpm@12.3.4` failed with a signature-key
+error, so pnpm 12.3.4 was installed through npm instead.
+
+- Baseline before any change, to confirm the starting state: canonical client **11 unit tests
+  passed**, `tsc --noEmit` passed, production build passed with the pre-existing MapLibre
+  large-chunk warning.
+- Canonical client unit suite after the change: **52 passed, 4 files** (11 pre-existing plus 41 new).
+  jsdom emits a benign `HTMLCanvasElement.getContext` notice from axe-core probing for the
+  contrast rule, which is disabled in that layer.
+- Canonical client browser suite: **27 passed** (5 pre-existing plus 22 new accessibility tests),
+  including axe scans of home, issues, routes, knowledge, login and register in both light and dark
+  mode, the report wizard, dashboard and notifications under a stubbed citizen session, and the
+  live map with the third-party canvas excluded.
+- `tsc --noEmit` passed. Production build passed; the MapLibre large-chunk warning is unchanged and
+  pre-existing.
+- The contrast guard was verified to fail rather than pass vacuously: lowering `--control` from 70%
+  to 30% in `client/src/styles.css` failed 4 tests across both themes; the file was restored and
+  the suite returned to green.
+- New dependencies: `axe-core@4.14.1` and `@axe-core/playwright@4.14.1` as devDependencies.
+  `client/pnpm-lock.yaml` updated.
+
+### Remaining limitations
+
+No third-party accessibility audit and no assistive-technology user testing were performed; a clean
+axe run is not conformance, and automated rules catch only a minority of real barriers. Reading
+order, link purpose and error-message usefulness still need human review. The municipal and admin
+workspaces (`/authority`, `/authority/issues/:id`, `/authority/optimization`, `/analytics`,
+`/admin`) need a staff session and are not axe-scanned; they reuse covered primitives but their own
+page markup is unverified. The MapLibre and Leaflet canvases are third-party and their keyboard
+handling was not audited; map markers are not individually focusable, and the equivalent keyboard
+paths are the issue list beside the map and typed coordinates in the route planner. The interface
+remains English-only with `<html lang="en">` fixed, while the report language field still offers
+Marathi and Hindi — a known gap. No accessibility statement page is published in the application.
+The alternate `frontend/` directory and the Expo shell were not changed or tested in this stage. No
+backend test run, Docker rebuild, GCP apply or deployment was performed, since no backend or
+deployment file changed. Earlier limitations recorded above still apply.

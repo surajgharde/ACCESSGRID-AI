@@ -115,10 +115,14 @@ cd client && npx playwright install chromium && pnpm test:e2e
 ```
 
 - `@axe-core/playwright` scans home, issues, routes, knowledge, login and register **in both light
-  and dark mode**, plus the live map with the third-party map canvas excluded.
+  and dark mode**; the report wizard, dashboard and notifications with a stubbed citizen session;
+  and the live map with the third-party map canvas excluded.
 - Keyboard journeys: the skip link, route retitling with focus on the new heading, the navigation
-  disclosure returning focus on <kbd>Escape</kbd>, and a failed sign-in moving focus to the alert.
+  disclosure returning focus on <kbd>Escape</kbd>, a failed sign-in moving focus to the alert, and a
+  report-wizard validation failure taking focus.
 - Pagination naming and `aria-current`.
+
+27 browser tests run in total, 22 of them accessibility checks.
 
 Both layers run in `.github/workflows/ci.yml` through the existing `pnpm test` and `pnpm test:e2e`
 steps; no separate job is needed.
@@ -136,6 +140,10 @@ Stated plainly, in keeping with the honesty rules in [AGENTS.md](../AGENTS.md):
   path is the issue list beside the map on `/map`, and the route planner accepts typed coordinates in
   addition to map clicks. WCAG 2.5.7 (Dragging Movements) is addressed for panning by the
   `Fit markers`, `City centre` and `My location` buttons, not by an audit of the canvas itself.
+- **The municipal and admin workspaces are not scanned.** `/authority`,
+  `/authority/issues/:id`, `/authority/optimization`, `/analytics` and `/admin` need an officer or
+  admin session and are not covered by an axe scan. They use the same `Form`, `Field`, `RecordView`
+  and `ConfirmHost` primitives, which are covered, but their own page markup is unverified.
 - **The alternate `frontend/` directory and the Expo shell are out of scope.** Only `client/` has
   been worked on and tested.
 - **The UI is English-only.** The report *language* field accepts Marathi and Hindi, but no interface

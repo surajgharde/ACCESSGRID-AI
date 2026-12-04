@@ -113,25 +113,27 @@ export function RouteAnnouncer() {
     }
     const title = routeTitle(pathname)
     let done = false
+    let timer = 0
+    const stop = () => {
+      observer.disconnect()
+      window.clearTimeout(timer)
+    }
     const settle = () => {
       if (done || !focusHeading('main h1')) return
       done = true
       announce(`${title}. Page loaded.`)
-      observer.disconnect()
-      window.clearTimeout(timer)
+      stop()
     }
     const observer = new MutationObserver(settle)
     observer.observe(document.body, { childList: true, subtree: true })
-    settle()
     // Announce regardless if the heading never arrives, so the route change is not silent.
-    const timer = window.setTimeout(() => {
-      observer.disconnect()
+    timer = window.setTimeout(() => {
+      stop()
       if (!done) announce(`${title}. Page loaded.`)
     }, 3_000)
-    return () => {
-      observer.disconnect()
-      window.clearTimeout(timer)
-    }
+    // Run after the timer exists: the heading is often already committed by this point.
+    settle()
+    return stop
   }, [pathname])
   return null
 }
